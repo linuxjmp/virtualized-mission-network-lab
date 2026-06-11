@@ -1,0 +1,20 @@
+---
+# Network zone names (mapped to firewalld zones)
+mgmt_zone: trusted       # SSH + Ansible management
+app_zone: public         # Mission app HTTP traffic
+log_zone: internal       # rsyslog forwarding
+
+# Mission application
+mission_app_port: 8080
+mission_app_name: mission-app
+
+# Centralized logging
+rsyslog_server: servera
+rsyslog_port: 514
+
+# IP addresses (used where hostnames may not resolve)
+host_ips:
+  servera: 10.0.0.151
+  serverb: 10.0.0.152
+  serverc: 10.0.0.153
+  serverd: 10.0.0.154

@@ -1,0 +1,33 @@
+# virtualized-mission-network-lab inventory
+#
+# The mission network reuses the same four managed hosts as
+# rhel-oe-build-lab with different logical roles:
+#
+#   servera  — monitor01 (monitoring + logging server)
+#   serverb  — app01     (mission application server, primary)
+#   serverc  — app02     (mission application server, secondary)
+#   serverd  — repo01    (local package/config repository)
+#
+# Network separation is enforced via firewalld zones on each host:
+#   management zone (mgmt-net):  SSH, Ansible admin access
+#   application zone (app-net):  HTTP mission app traffic
+#   logging zone (log-net):      rsyslog forwarding to monitor01
+
+[monitor]
+servera
+
+[app_servers]
+serverb
+serverc
+
+[repo]
+serverd
+
+[mission_network:children]
+monitor
+app_servers
+repo
+
+[mission_network:vars]
+ansible_user=root
+ansible_become=true
