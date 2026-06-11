@@ -1,0 +1,161 @@
+
+PLAY [Validate baseline posture on all mission network hosts] ******************
+
+TASK [Gathering Facts] *********************************************************
+ok: [serverb]
+ok: [serverd]
+ok: [servera]
+ok: [serverc]
+
+TASK [Check SELinux is Enforcing] **********************************************
+ok: [serverd]
+ok: [servera]
+ok: [serverc]
+ok: [serverb]
+
+TASK [Assert SELinux Enforcing] ************************************************
+ok: [servera] => {
+    "changed": false,
+    "msg": "servera: SELinux Enforcing"
+}
+ok: [serverb] => {
+    "changed": false,
+    "msg": "serverb: SELinux Enforcing"
+}
+ok: [serverc] => {
+    "changed": false,
+    "msg": "serverc: SELinux Enforcing"
+}
+ok: [serverd] => {
+    "changed": false,
+    "msg": "serverd: SELinux Enforcing"
+}
+
+TASK [Check firewalld is active] ***********************************************
+ok: [servera]
+ok: [serverd]
+ok: [serverc]
+ok: [serverb]
+
+TASK [Assert firewalld active] *************************************************
+ok: [servera] => {
+    "changed": false,
+    "msg": "servera: firewalld active"
+}
+ok: [serverb] => {
+    "changed": false,
+    "msg": "serverb: firewalld active"
+}
+ok: [serverc] => {
+    "changed": false,
+    "msg": "serverc: firewalld active"
+}
+ok: [serverd] => {
+    "changed": false,
+    "msg": "serverd: firewalld active"
+}
+
+TASK [Check auditd is active] **************************************************
+ok: [servera]
+ok: [serverb]
+ok: [serverd]
+ok: [serverc]
+
+TASK [Assert auditd active] ****************************************************
+ok: [servera] => {
+    "changed": false,
+    "msg": "servera: auditd active"
+}
+ok: [serverb] => {
+    "changed": false,
+    "msg": "serverb: auditd active"
+}
+ok: [serverc] => {
+    "changed": false,
+    "msg": "serverc: auditd active"
+}
+ok: [serverd] => {
+    "changed": false,
+    "msg": "serverd: auditd active"
+}
+
+PLAY [Validate mission application on app servers] *****************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [serverc]
+ok: [serverb]
+
+TASK [Check nginx is active] ***************************************************
+ok: [serverb]
+ok: [serverc]
+
+TASK [Assert nginx active] *****************************************************
+ok: [serverb] => {
+    "changed": false,
+    "msg": "serverb: nginx active"
+}
+ok: [serverc] => {
+    "changed": false,
+    "msg": "serverc: nginx active"
+}
+
+TASK [Fetch mission app HTTP response] *****************************************
+ok: [serverc]
+ok: [serverb]
+
+TASK [Assert mission app HTTP 200] *********************************************
+ok: [serverb] => {
+    "changed": false,
+    "msg": "serverb: mission app HTTP 200"
+}
+ok: [serverc] => {
+    "changed": false,
+    "msg": "serverc: mission app HTTP 200"
+}
+
+PLAY [Validate centralized logging on monitor] *********************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [servera]
+
+TASK [Check rsyslog is active] *************************************************
+ok: [servera]
+
+TASK [Assert rsyslog active] ***************************************************
+ok: [servera] => {
+    "changed": false,
+    "msg": "monitor: rsyslog active"
+}
+
+TASK [Check rsyslog is listening on TCP 514] ***********************************
+ok: [servera]
+
+TASK [Assert rsyslog TCP 514 listening] ****************************************
+ok: [servera] => {
+    "changed": false,
+    "msg": "monitor: rsyslog TCP 514 listening"
+}
+
+TASK [Send test log message from monitor to itself] ****************************
+changed: [servera]
+
+TASK [Validate mission network log directory exists] ***************************
+ok: [servera]
+
+TASK [Assert log directory exists] *********************************************
+ok: [servera] => {
+    "changed": false,
+    "msg": "monitor: /var/log/mission-network exists"
+}
+
+TASK [Validation summary] ******************************************************
+ok: [servera] => {
+    "msg": "Mission network validation — all checks passed\n  Baseline: SELinux Enforcing, firewalld + auditd active on all hosts\n  App tier:  nginx active, mission app HTTP 200 on serverb + serverc\n  Logging:   rsyslog active + TCP 514 listening on monitor\n  Log dir:   /var/log/mission-network present\n"
+}
+
+PLAY RECAP *********************************************************************
+servera                    : ok=16   changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+serverb                    : ok=12   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+serverc                    : ok=12   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+serverd                    : ok=7    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+
