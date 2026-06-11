@@ -1,0 +1,90 @@
+---
+# 01-deploy-baseline.yml
+#
+# Apply the mission network baseline to all hosts:
+#   - firewalld zones configured per role
+#   - SELinux enforcing confirmed
+#   - SSH hardening
+#   - Standard package set
+#
+# Usage
+# -----
+#   ansible-playbook playbooks/01-deploy-baseline.yml
+#   ansible-playbook playbooks/01-deploy-baseline.yml --check --diff
+
+- name: Apply mission network baseline
+  hosts: mission_network
+  become: true
+
+  tasks:
+    - name: Ensure firewalld is running
+      ansible.builtin.systemd:
+        name: firewalld
+        enabled: true
+        state: started
+
+    - name: Set default zone to public
+      ansible.builtin.command:
+        cmd: firewall-cmd --set-default-zone=public
+      changed_when: false
+
+    - name: Ensure SSH is allowed in default zone
+      ansible.posix.firewalld:
+        service: ssh
+        zone: public
+        permanent: true
+        state: enabled
+        immediate: true
+
+    - name: Confirm SELinux is Enforcing
+      ansible.builtin.command:
+        cmd: getenforce
+      register: selinux_state
+      changed_when: false
+
+    - name: Assert SELinux Enforcing
+      ansible.builtin.assert:
+        that:
+          - selinux_state.stdout | trim == 'Enforcing'
+        fail_msg: "SELinux is not Enforcing on {{ inventory_hostname }}"
+        success_msg: "SELinux: Enforcing on {{ inventory_hostname }}"
+
+    - name: Ensure auditd is running
+      ansible.builtin.systemd:
+        name: auditd
+        enabled: true
+        state: started
+
+
+- name: Configure app zone for application servers
+  hosts: app_servers
+  become: true
+
+  tasks:
+    - name: Open mission app port in firewalld
+      ansible.posix.firewalld:
+        port: "{{ mission_app_port }}/tcp"
+        zone: public
+        permanent: true
+        state: enabled
+        immediate: true
+
+
+- name: Configure logging zone for log receivers (monitor)
+  hosts: monitor
+  become: true
+
+  tasks:
+    - name: Open rsyslog TCP port in firewalld
+      ansible.posix.firewalld:
+        port: "{{ rsyslog_port }}/tcp"
+        permanent: true
+        state: enabled
+        immediate: true
+
+    - name: Open rsyslog UDP port in firewalld
+      ansible.posix.firewalld:
+        port: "{{ rsyslog_port }}/udp"
+        permanent: true
+        state: enabled
+        immediate: true

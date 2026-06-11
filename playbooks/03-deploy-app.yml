@@ -1,0 +1,118 @@
+---
+# 03-deploy-app.yml
+#
+# Deploy a simple nginx-based mission application placeholder on
+# app servers (serverb, serverc). The app represents a mission
+# system that the infrastructure team deploys, maintains, and
+# monitors — the content is trivial; the deployment pattern is not.
+#
+# Usage
+# -----
+#   ansible-playbook playbooks/03-deploy-app.yml
+#   ansible-playbook playbooks/03-deploy-app.yml --check --diff
+
+- name: Deploy mission application on app servers
+  hosts: app_servers
+  become: true
+
+  vars:
+    app_doc_root: /var/www/mission-app
+
+  tasks:
+    - name: Install nginx
+      ansible.builtin.dnf:
+        name: nginx
+        state: present
+
+    - name: Stop and disable httpd if present (port 80 conflict)
+      ansible.builtin.systemd:
+        name: httpd
+        state: stopped
+        enabled: false
+      failed_when: false
+
+    - name: Remove nginx default port-80 server block
+      ansible.builtin.replace:
+        path: /etc/nginx/nginx.conf
+        regexp: '(\s+server\s*\{[^}]*listen\s+80[^}]*\})'
+        replace: ''
+      failed_when: false
+
+    - name: Create app document root
+      ansible.builtin.file:
+        path: "{{ app_doc_root }}"
+        state: directory
+        owner: nginx
+        group: nginx
+        mode: '0755'
+
+    - name: Deploy mission app index page
+      ansible.builtin.copy:
+        dest: "{{ app_doc_root }}/index.html"
+        owner: nginx
+        group: nginx
+        mode: '0644'
+        content: |
+          <!DOCTYPE html>
+          <html>
+          <head><title>Mission Application</title></head>
+          <body>
+            <h1>Mission Application — {{ inventory_hostname }}</h1>
+            <p>Host: {{ inventory_hostname }}</p>
+            <p>Deployment managed by Ansible</p>
+            <p>Environment: lab</p>
+          </body>
+          </html>
+
+    - name: Write nginx site config for mission app
+      ansible.builtin.copy:
+        dest: /etc/nginx/conf.d/mission-app.conf
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          server {
+              listen {{ mission_app_port }};
+              server_name _;
+              root {{ app_doc_root }};
+              index index.html;
+
+              access_log /var/log/nginx/mission-app-access.log;
+              error_log  /var/log/nginx/mission-app-error.log;
+
+              location / {
+                  try_files $uri $uri/ =404;
+              }
+          }
+      notify: Reload nginx
+
+    - name: Set SELinux label for custom document root
+      community.general.sefcontext:
+        target: "{{ app_doc_root }}(/.*)?"
+        setype: httpd_sys_content_t
+        state: present
+      notify: Restorecon app doc root
+
+    - name: Set SELinux port label for mission app port
+      community.general.seport:
+        ports: "{{ mission_app_port }}"
+        proto: tcp
+        setype: http_port_t
+        state: present
+
+    - name: Enable and start nginx
+      ansible.builtin.systemd:
+        name: nginx
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
+
+    - name: Restorecon app doc root
+      ansible.builtin.command:
+        cmd: restorecon -Rv {{ app_doc_root }}
+      changed_when: true

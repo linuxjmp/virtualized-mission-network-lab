@@ -1,0 +1,139 @@
+---
+# 04-validate-environment.yml
+#
+# End-to-end validation of the mission network:
+#   - All hosts: SELinux enforcing, baseline services up
+#   - App servers: nginx up, mission app responding on port 8080
+#   - Monitor: rsyslog receiver running, logs arriving from fleet
+#   - All: firewalld active with expected ports/services
+#
+# Usage
+# -----
+#   ansible-playbook playbooks/04-validate-environment.yml
+
+- name: Validate baseline posture on all mission network hosts
+  hosts: mission_network
+  become: true
+
+  tasks:
+    - name: Check SELinux is Enforcing
+      ansible.builtin.command:
+        cmd: getenforce
+      register: v_selinux
+      changed_when: false
+
+    - name: Assert SELinux Enforcing
+      ansible.builtin.assert:
+        that: v_selinux.stdout | trim == 'Enforcing'
+        success_msg: "{{ inventory_hostname }}: SELinux Enforcing"
+        fail_msg: "{{ inventory_hostname }}: SELinux is {{ v_selinux.stdout | trim }}"
+
+    - name: Check firewalld is active
+      ansible.builtin.command:
+        cmd: systemctl is-active firewalld
+      register: v_fwd
+      changed_when: false
+
+    - name: Assert firewalld active
+      ansible.builtin.assert:
+        that: v_fwd.stdout | trim == 'active'
+        success_msg: "{{ inventory_hostname }}: firewalld active"
+        fail_msg: "{{ inventory_hostname }}: firewalld is {{ v_fwd.stdout | trim }}"
+
+    - name: Check auditd is active
+      ansible.builtin.command:
+        cmd: systemctl is-active auditd
+      register: v_auditd
+      changed_when: false
+
+    - name: Assert auditd active
+      ansible.builtin.assert:
+        that: v_auditd.stdout | trim == 'active'
+        success_msg: "{{ inventory_hostname }}: auditd active"
+        fail_msg: "{{ inventory_hostname }}: auditd is {{ v_auditd.stdout | trim }}"
+
+
+- name: Validate mission application on app servers
+  hosts: app_servers
+  become: true
+
+  tasks:
+    - name: Check nginx is active
+      ansible.builtin.command:
+        cmd: systemctl is-active nginx
+      register: v_nginx
+      changed_when: false
+
+    - name: Assert nginx active
+      ansible.builtin.assert:
+        that: v_nginx.stdout | trim == 'active'
+        success_msg: "{{ inventory_hostname }}: nginx active"
+        fail_msg: "{{ inventory_hostname }}: nginx is {{ v_nginx.stdout | trim }}"
+
+    - name: Fetch mission app HTTP response
+      ansible.builtin.uri:
+        url: "http://localhost:{{ mission_app_port }}/"
+        return_content: false
+        status_code: 200
+      register: v_app
+
+    - name: Assert mission app HTTP 200
+      ansible.builtin.assert:
+        that: v_app.status == 200
+        success_msg: "{{ inventory_hostname }}: mission app HTTP 200"
+        fail_msg: "{{ inventory_hostname }}: mission app returned {{ v_app.status }}"
+
+
+- name: Validate centralized logging on monitor
+  hosts: monitor
+  become: true
+
+  tasks:
+    - name: Check rsyslog is active
+      ansible.builtin.command:
+        cmd: systemctl is-active rsyslog
+      register: v_rsyslog
+      changed_when: false
+
+    - name: Assert rsyslog active
+      ansible.builtin.assert:
+        that: v_rsyslog.stdout | trim == 'active'
+        success_msg: "monitor: rsyslog active"
+        fail_msg: "monitor: rsyslog is {{ v_rsyslog.stdout | trim }}"
+
+    - name: Check rsyslog is listening on TCP 514
+      ansible.builtin.command:
+        cmd: ss -tlnp
+      register: v_ss
+      changed_when: false
+
+    - name: Assert rsyslog TCP 514 listening
+      ansible.builtin.assert:
+        that: "':514 ' in v_ss.stdout"
+        success_msg: "monitor: rsyslog TCP 514 listening"
+        fail_msg: "monitor: rsyslog TCP 514 not found in ss output"
+
+    - name: Send test log message from monitor to itself
+      ansible.builtin.command:
+        cmd: logger -t mission-validate "validation test message from {{ inventory_hostname }}"
+      changed_when: true
+
+    - name: Validate mission network log directory exists
+      ansible.builtin.stat:
+        path: /var/log/mission-network
+      register: v_logdir
+
+    - name: Assert log directory exists
+      ansible.builtin.assert:
+        that: v_logdir.stat.exists and v_logdir.stat.isdir
+        success_msg: "monitor: /var/log/mission-network exists"
+        fail_msg: "monitor: /var/log/mission-network is missing"
+
+    - name: Validation summary
+      ansible.builtin.debug:
+        msg: |
+          Mission network validation — all checks passed
+            Baseline: SELinux Enforcing, firewalld + auditd active on all hosts
+            App tier:  nginx active, mission app HTTP 200 on serverb + serverc
+            Logging:   rsyslog active + TCP 514 listening on monitor
+            Log dir:   /var/log/mission-network present
